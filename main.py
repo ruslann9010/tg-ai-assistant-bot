@@ -12,18 +12,20 @@ from services.ai_service import AIService
 from services import database_db as db_module
 from gigachat.exceptions import BadRequestError
 
+from aiogram.fsm.storage.redis import RedisStorage
+
 
 logging.basicConfig(level=logging.INFO, 
             format="%(asctime)s - %(levelname)s - %(name)s - %(message)s", 
             handlers=[logging.StreamHandler(sys.stdout), 
             logging.FileHandler("bot.log", encoding="utf-8")] )
 
-
 logger = logging.getLogger(__name__)
 
 load_dotenv()
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 PROXY_URL = os.getenv("TELEGRAM_PROXY_URL")
+REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 
 if not BOT_TOKEN:
     logger.critical("Ошибка: Токен бота не найден! Проверьте файл .env")
@@ -47,11 +49,12 @@ async def main():
             sys.exit()
         logger.info("✅ Прокси проверен, работает.")
     try:
-        session = AiohttpSession(proxy=PROXY_URL) if PROXY_URL else None
+        session = AiohttpSession(proxy=PROXY_URL)
         bot = Bot(token=BOT_TOKEN, session=session) # type: ignore
         bot_info = await bot.get_me()
         logger.info(f"\n🚀 Бот @{bot_info.username} авторизован, готов к работе!")
-        dp = Dispatcher()
+        storage = RedisStorage.from_url(REDIS_URL)
+        dp = Dispatcher(storage=storage)
         ai_service = AIService()
         await ai_service.check_auth()
         db_service = db_module.DatabaseService()
@@ -66,6 +69,9 @@ async def main():
         logger.exception(f"❌ Ошибка! Токен недействителен (401 Unauthorized) {e}") 
     except Exception as e:
         logger.exception(f"❌ Произошла ошибка при запуске: {e}")
+    finally:
+        await storage.close()
+        await bot.session.close() 
 
 
 if __name__ == "__main__":

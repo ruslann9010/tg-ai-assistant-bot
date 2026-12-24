@@ -56,7 +56,6 @@ class DatabaseService:
             role (str): Context type indicator. Must be 'user' or 'assistant'.
             content (str): Raw string containing the text payload of the message.
         """
-
         async with aiosqlite.connect(self.db_path) as db:
             await db.execute(
                 "INSERT INTO messages (user_id, role, content) VALUES (?, ?, ?)", (user_id, role, content)
@@ -84,12 +83,11 @@ class DatabaseService:
                     {"role": "assistant", "content": "Hi there! How can I help you?"}
                 ]
         """
-
         async with aiosqlite.connect(self.db_path) as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(
-                "SELECT role, content FROM messages WHERE user_id = ? ORDER BY id DESC LIMIT ?", 
-                (user_id, limit)) 
+                "SELECT role, content FROM messages WHERE user_id = ? ORDER BY id DESC LIMIT ?",
+                (user_id, limit))
             rows = await cursor.fetchall()
             await cursor.close()
 
@@ -100,15 +98,15 @@ class DatabaseService:
     async def clear_context(self, user_id: int) -> None:
         """Asynchronously purges the conversation history for a specific user.
 
-        Removes all stored messages associated with the given user ID from the 
-        database. This is typically invoked via user commands like /clear or 
+        Removes all stored messages associated with the given user ID from the
+        database. This is typically invoked via user commands like /clear or
         /reset to wipe the AI assistant's memory window.
 
         Args:
-            user_id (int): Unique Telegram identifier of the target user whose 
+            user_id (int): Unique Telegram identifier of the target user whose
                 history needs to be deleted.
         """
-        
         async with aiosqlite.connect(self.db_path) as db:
             await db.execute("DELETE FROM messages WHERE user_id = ?", [user_id])
-            await db.commit()       
+            await db.commit()
+              

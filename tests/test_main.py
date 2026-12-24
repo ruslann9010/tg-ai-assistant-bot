@@ -22,5 +22,4 @@ def test_main_missing_token_exits(caplog):
      assert any(
      "Токен" in record.message or "токен" in record.message
      for record in caplog.records
-     if record.levelno == logging.CRITICAL
-    )
+     if record.levelno == logging.CRITICAL)
