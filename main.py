@@ -11,8 +11,8 @@ from aiogram.exceptions import TelegramUnauthorizedError
 from services.ai_service import AIService
 from services import database_db as db_module
 from gigachat.exceptions import BadRequestError
-
 from aiogram.fsm.storage.redis import RedisStorage
+from redis.asyncio import Redis
 
 
 logging.basicConfig(level=logging.INFO, 
@@ -54,7 +54,9 @@ async def main():
         bot_info = await bot.get_me()
         logger.info(f"\n🚀 Бот @{bot_info.username} авторизован, готов к работе!")
         storage = RedisStorage.from_url(REDIS_URL)
+        redis_client = Redis.from_url(REDIS_URL, decode_responses=True)
         dp = Dispatcher(storage=storage)
+        dp['redis_client'] = redis_client
         ai_service = AIService()
         await ai_service.check_auth()
         db_service = db_module.DatabaseService()
@@ -72,6 +74,7 @@ async def main():
     finally:
         await storage.close()
         await bot.session.close() 
+        await redis_client.aclose()
 
 
 if __name__ == "__main__":
