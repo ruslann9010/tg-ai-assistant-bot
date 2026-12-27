@@ -1,5 +1,9 @@
+import logging, json
+
 import aiosqlite
-from typing import List, Dict
+from typing import List, Dict, Optional
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 
 class DatabaseService:
@@ -9,13 +13,14 @@ class DatabaseService:
     storing and retrieving contextual user chat histories for the AI bot.
     """
 
-    def __init__(self, db_path: str = "database.db"):
+    def __init__(self, db_path: str = "database.db", redis_client: Optional[Redis] = None):
         """Initializes the database service with a specific database file path.
 
         Args:
             db_path (str): The file path to the SQLite database. Defaults to "database.db".
         """
         self.db_path = db_path
+        self.redis = redis_client
 
 
     async def init_db(self) -> None:
@@ -61,6 +66,11 @@ class DatabaseService:
                 "INSERT INTO messages (user_id, role, content) VALUES (?, ?, ?)", (user_id, role, content)
                 )
             await db.commit()
+        if self.redis:
+            try:    
+                await self.redis.delete(f"context:{user_id}:10")
+            except RedisError as ex:
+                logging.error(f"{ex}")    
 
 
     async def get_context(self, user_id: int, limit: int = 10) -> List[Dict[str, str]]:
@@ -83,6 +93,15 @@ class DatabaseService:
                     {"role": "assistant", "content": "Hi there! How can I help you?"}
                 ]
         """
+        cache_key = f"context:{user_id}:{limit}" 
+        if self.redis:
+            try:
+                cached_data = await self.redis.get(cache_key)
+                if cached_data:
+                    return json.loads(cached_data.decode("utf-8") if isinstance(cached_data, bytes) else cached_data)
+            except RedisError as e:
+                logging.error(f"{e}")
+
         async with aiosqlite.connect(self.db_path) as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(
@@ -92,7 +111,13 @@ class DatabaseService:
             await cursor.close()
 
         clean_rows = [tuple(row) for row in rows]
-        return [{"role": r, "content": c} for r, c in reversed(clean_rows)]
+        context = [{"role": r, "content": c} for r, c in reversed(clean_rows)]
+        if self.redis: 
+            try:
+                await self.redis.set(cache_key, json.dumps(context, ensure_ascii=False), ex=3600)
+            except RedisError as ex:
+                logging.error(f"{ex}")
+        return context
 
 
     async def clear_context(self, user_id: int) -> None:
@@ -106,7 +131,12 @@ class DatabaseService:
             user_id (int): Unique Telegram identifier of the target user whose
                 history needs to be deleted.
         """
+        
         async with aiosqlite.connect(self.db_path) as db:
             await db.execute("DELETE FROM messages WHERE user_id = ?", [user_id])
             await db.commit()
-              
+        if self.redis:
+            try:    
+                await self.redis.delete(f"context:{user_id}:10")
+            except RedisError as ex :
+                logging.error(f"{ex}")    

@@ -41,11 +41,10 @@ async def check_proxy(proxy_url: str) -> bool:
         return False 
 
 async def main():
-
     if PROXY_URL:
         is_valid = await check_proxy(PROXY_URL)
         if not is_valid:
-            logger.critical(f"❌ Ошибка: Не валидный PROXY ({PROXY_URL}) просрочен или недоступен!")
+            logger.critical(f"❌ Ошибка: Невалидный PROXY ({PROXY_URL.split('@')[-1]}) просрочен или недоступен!")
             sys.exit()
         logger.info("✅ Прокси проверен, работает.")
     try:
@@ -59,7 +58,7 @@ async def main():
         dp['redis_client'] = redis_client
         ai_service = AIService()
         await ai_service.check_auth()
-        db_service = db_module.DatabaseService()
+        db_service = db_module.DatabaseService(redis_client=redis_client)
         await db_service.init_db()  
         dp.include_router(router)
         await dp.start_polling(bot, ai_service=ai_service, db_service=db_service)
