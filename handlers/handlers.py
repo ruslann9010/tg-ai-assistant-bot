@@ -23,7 +23,6 @@ async def cmd_start(message: types.Message, **kwargs):
                         reply_markup=reply_markup)
 
 
-
 @router.message(Command("clear"))
 async def cmd_clear(message: types.Message, db_service):
     """Handles the /clear command to reset the user's conversation memory.
@@ -41,7 +40,6 @@ async def cmd_clear(message: types.Message, db_service):
         return
     await db_service.clear_context(message.from_user.id)
     await message.answer("🧹 History of our dialogue has been successfully cleared! We can start with a clean slate.")
-
 
 
 @router.message()
@@ -89,7 +87,7 @@ async def process_press_start(callback: types.CallbackQuery, ai_service: AIServi
     await callback.answer()
     if not ai_response:
         ai_response = await ai_service.get_response([{
-            "role": "user", "content": "Поздоровайся с"
+            "role": "user", "content": "Поздоровайся c "
             " пользователем Telegram-бота"}])
         if ai_response:
             try:
@@ -99,4 +97,3 @@ async def process_press_start(callback: types.CallbackQuery, ai_service: AIServi
     assert callback.message is not None
     await callback.message.answer(text=ai_response)
     await db_service.save_message(user_id=callback.from_user.id, role="assistant", content=ai_response)
-
