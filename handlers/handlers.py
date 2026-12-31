@@ -1,7 +1,9 @@
+import io
+
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.types import InlineKeyboardButton
 
-from aiogram import Router, types
+from aiogram import Router, types, F
 from aiogram.filters import CommandStart, Command
 from aiogram.utils.chat_action import ChatActionSender
 from aiogram.enums import ChatAction
@@ -11,12 +13,48 @@ from redis.asyncio import Redis, RedisError
 
 router = Router()
 
+
+@router.message(F.photo)
+async def handle_upload_photo_message(message: types.Message, ai_service: AIService, redis_client: Redis, db_service):
+    """Handle incoming Telegram messages containing photos.
+
+    Applies Redis rate limiting, downloads the highest-resolution image into
+    an in-memory buffer, uploads it to GigaChat storage, saves the conversation
+    context to the database, and sends the AI-generated response back to the user.
+
+    :param message: Incoming Telegram message object with a photo attachment.
+    :param ai_service: Service instance for interacting with the GigaChat API.
+    :param redis_client: Asynchronous Redis client used for rate limiting.
+    :param db_service: Database service for storing and retrieving chat history.
+    """
+    
+    user_id = message.from_user.id
+    limit_key = f"rate_limit:{user_id}"
+    is_allowed = await redis_client.set(limit_key, "1", ex=3, nx=True)
+    if not is_allowed:
+        ttl = await redis_client.ttl(limit_key)
+        await message.answer(f"Подождите {ttl if ttl > 0 else 1} сек. перед следующим запросом.")
+        return
+    buffer = io.BytesIO()
+    promt = message.caption or "Что изображено на картинке?"
+    await message.bot.download(message.photo[-1], destination=buffer) # type: ignore
+    image_bytes = buffer.getvalue()
+    async with ChatActionSender.typing(bot=message.bot, chat_id=message.chat.id): # type: ignore
+        file_id_ = await ai_service.upload_image_photo(image_photo=image_bytes)
+        await db_service.save_message(user_id, "user", f"[Изображение] {promt}")
+        context = await db_service.get_context(user_id=user_id , limit=10)
+        response =await ai_service.get_response(context, file_id_)
+        await db_service.save_message(user_id, "assistant", response)
+    await message.answer(response)
+
+
 @router.message(CommandStart())
 async def cmd_start(message: types.Message, **kwargs):
     """Handles the /start command.
 
     Greets the user safely.
     """
+
     reply_markup = get_ai_buttons()
     user_name = message.from_user.first_name if message.from_user else "polzovatel"
     await message.answer(f"Привет, {user_name}! Бот успешно запущен!",
@@ -36,6 +74,7 @@ async def cmd_clear(message: types.Message, db_service):
         db_service (DatabaseService): The dependency-injected database 
             service wrapper.
     """
+
     if not message.from_user:
         return
     await db_service.clear_context(message.from_user.id)
@@ -46,7 +85,8 @@ async def cmd_clear(message: types.Message, db_service):
 async def handle_user_message(message: types.Message, ai_service: AIService, redis_client: Redis, db_service):
     """Captures any text message from the user, saves it to DB, 
     
-    and processes context via AIService."""
+    and processes context via AIService.
+    """
 
     if not message.text or not message.from_user: 
         return
