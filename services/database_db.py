@@ -6,6 +6,9 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 
+CONTEXT_LIMIT_MESSAGE = 10
+
+
 class DatabaseService:
     """A service class responsible for managing asynchronous SQLite database operations.
     
@@ -73,7 +76,7 @@ class DatabaseService:
                 logging.error(f"{ex}")    
 
 
-    async def get_context(self, user_id: int, limit: int = 10) -> List[Dict[str, str]]:
+    async def get_context(self, user_id: int, limit: int = CONTEXT_LIMIT_MESSAGE) -> List[Dict[str, str]]:
         """Retrieves conversational history for a user formatted for the AI SDK.
 
         Extracts the last N interactions from the storage layer, reverses their 
